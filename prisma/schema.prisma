@@ -1,0 +1,54 @@
+// Prisma schema for the transaction-ranking service.
+// Uses PostgreSQL. The DATABASE_URL is read from the environment (.env).
+
+generator client {
+  provider             = "prisma-client-py"
+  interface            = "asyncio"
+  recursive_type_depth = 5
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// A registered user / participant in the ranking.
+model User {
+  id           String        @id @default(cuid())
+  username     String        @unique
+  createdAt    DateTime      @default(now())
+  transactions Transaction[]
+
+  // Denormalised counters kept in sync inside the same DB transaction
+  // that inserts a Transaction. This makes /summary and /ranking O(1)
+  // reads and avoids expensive aggregations on hot paths.
+  totalAmount        Float    @default(0)
+  totalCount         Int      @default(0)
+  successCount       Int      @default(0)
+  failedCount        Int      @default(0)
+  lastTransactionAt  DateTime?
+
+  // Score is recomputed on every successful transaction and indexed,
+  // so /ranking becomes a simple ORDER BY score DESC LIMIT N.
+  score        Float    @default(0)
+
+  @@index([score(sort: Desc)])
+  @@index([username])
+}
+
+/// A single money-movement event. `idempotencyKey` is the primary
+/// duplicate-prevention mechanism; the unique constraint guarantees
+/// that two concurrent POSTs with the same key cannot both succeed.
+model Transaction {
+  id              String   @id @default(cuid())
+  idempotencyKey  String   @unique
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  amount          Float
+  type            String   // "credit" | "debit"
+  status          String   // "success" | "failed"
+  createdAt       DateTime @default(now())
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([createdAt(sort: Desc)])
+}

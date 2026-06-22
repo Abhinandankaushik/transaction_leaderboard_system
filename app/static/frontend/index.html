@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Transactions &amp; Ranking</title>
+<style>
+  :root {
+    --bg: #0a0e16;
+    --bg-2: #0e1422;
+    --panel: #131a26;
+    --panel-2: #1a2433;
+    --text: #e6edf6;
+    --muted: #8b97ab;
+    --accent: #5b8cff;
+    --accent-2: #7c5cff;
+    --good: #2bd17e;
+    --bad: #ff5d5d;
+    --warn: #ffb454;
+    --border: #243144;
+    --shadow: 0 12px 40px rgba(0,0,0,.45);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; color: var(--text);
+    font-family: -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
+    background:
+      radial-gradient(1100px 600px at 85% -10%, rgba(124,92,255,.18), transparent 60%),
+      radial-gradient(900px 500px at 0% 0%, rgba(91,140,255,.16), transparent 55%),
+      var(--bg);
+    min-height: 100%;
+  }
+  header {
+    padding: 22px 32px; border-bottom: 1px solid var(--border);
+    display:flex; align-items:center; justify-content:space-between; gap: 16px;
+    background: rgba(10,14,22,.6); backdrop-filter: blur(8px);
+    position: sticky; top: 0; z-index: 5;
+  }
+  header h1 { margin:0; font-size: 19px; font-weight: 650; letter-spacing: .3px; }
+  header .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .conn { display:flex; align-items:center; gap: 8px; font-size: 12px; color: var(--muted);
+    background: var(--panel); border:1px solid var(--border); padding: 7px 12px; border-radius: 999px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); box-shadow: 0 0 0 0 rgba(0,0,0,0); }
+  .dot.ok   { background: var(--good); animation: pulse 2s infinite; }
+  .dot.down { background: var(--bad); }
+  @keyframes pulse { 0%{box-shadow:0 0 0 0 rgba(43,209,126,.5);} 70%{box-shadow:0 0 0 7px rgba(43,209,126,0);} 100%{box-shadow:0 0 0 0 rgba(43,209,126,0);} }
+
+  main {
+    max-width: 1120px; margin: 0 auto; padding: 28px 24px 60px;
+    display: grid; gap: 22px; grid-template-columns: 1fr 1fr;
+  }
+  @media (max-width: 840px) { main { grid-template-columns: 1fr; } }
+  .card {
+    background: linear-gradient(180deg, var(--panel), var(--bg-2));
+    border:1px solid var(--border); border-radius: 16px; padding: 22px;
+    box-shadow: var(--shadow);
+  }
+  .card h2 { margin: 0 0 16px; font-size: 13px; text-transform: uppercase;
+    letter-spacing: 1.5px; color: var(--muted); font-weight: 650; }
+  label { display:block; font-size: 12px; color: var(--muted); margin: 12px 0 6px; }
+  input, select, button {
+    width: 100%; padding: 11px 12px; border-radius: 9px; border:1px solid var(--border);
+    background: var(--panel-2); color: var(--text); font-size: 14px; outline: none;
+    transition: border-color .15s, box-shadow .15s, background .15s;
+  }
+  input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(91,140,255,.18); }
+  input.invalid, select.invalid { border-color: var(--bad); box-shadow: 0 0 0 3px rgba(255,93,93,.16); }
+  .field-err { color: var(--bad); font-size: 11.5px; margin-top: 5px; min-height: 14px; }
+  button {
+    background: linear-gradient(180deg, var(--accent), #466fe0); color: white; border: none;
+    font-weight: 650; cursor: pointer; margin-top: 16px;
+    transition: transform .05s, filter .15s, opacity .15s;
+    display: inline-flex; align-items:center; justify-content:center; gap: 8px;
+  }
+  button.secondary { background: var(--panel-2); color: var(--text); border:1px solid var(--border); }
+  button:hover:not(:disabled) { filter: brightness(1.07); }
+  button:active:not(:disabled) { transform: scale(.99); }
+  button:disabled { opacity: .55; cursor: not-allowed; }
+  .spinner {
+    width: 15px; height: 15px; border-radius: 50%;
+    border: 2px solid rgba(255,255,255,.35); border-top-color: #fff;
+    animation: spin .7s linear infinite; display: none;
+  }
+  button.loading .spinner { display: inline-block; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .row { display:flex; gap: 10px; }
+  .row > * { flex:1; }
+
+  details.raw { margin-top: 14px; }
+  details.raw > summary { cursor: pointer; color: var(--muted); font-size: 12px; user-select: none; }
+  pre {
+    background: #070b12; padding: 12px; border-radius: 8px; overflow:auto;
+    font-size: 12px; color: #cdd6e4; border:1px solid var(--border);
+    max-height: 240px; margin: 10px 0 0;
+  }
+
+  table { width:100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 500; font-size: 11px; text-transform: uppercase; letter-spacing: 1px;}
+  tbody tr { transition: background .15s; }
+  tbody tr:hover { background: rgba(91,140,255,.06); }
+  tr.me { background: rgba(124,92,255,.12); }
+  .rankpill { display:inline-flex; align-items:center; justify-content:center; min-width: 24px; height: 24px;
+    border-radius: 7px; background: var(--panel-2); font-size: 12px; font-weight: 650; }
+  tr:nth-child(1) .rankpill { background: linear-gradient(180deg,#ffd76a,#e0a93a); color:#3a2c00; }
+  tr:nth-child(2) .rankpill { background: linear-gradient(180deg,#dfe7f2,#aab6c8); color:#2a3140; }
+  tr:nth-child(3) .rankpill { background: linear-gradient(180deg,#e3a978,#c07f4a); color:#3a2200; }
+
+  .grid-3 { display:grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .stat { background: var(--panel-2); padding: 13px; border-radius: 10px; border:1px solid var(--border); }
+  .stat .v { font-size: 19px; font-weight: 650; }
+  .stat .k { color: var(--muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 4px;}
+  .full { grid-column: 1 / -1; }
+  .muted { color: var(--muted); font-size: 12px; }
+
+  .badge { display:inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+  .badge.s { background: rgba(43,209,126,.15); color: var(--good); }
+  .badge.f { background: rgba(255,93,93,.15); color: var(--bad); }
+  .badge.dup { background: rgba(255,180,84,.16); color: var(--warn); }
+
+  .inline-msg { margin-top: 14px; padding: 11px 13px; border-radius: 9px; font-size: 13px; display: none; }
+  .inline-msg.show { display: block; }
+  .inline-msg.err { background: rgba(255,93,93,.1); border:1px solid rgba(255,93,93,.35); color: #ffb4b4; }
+  .inline-msg.info { background: rgba(91,140,255,.1); border:1px solid rgba(91,140,255,.35); color: #b9ccff; }
+
+  /* Toasts */
+  #toasts { position: fixed; top: 18px; right: 18px; z-index: 50; display:flex; flex-direction:column; gap: 10px; width: min(360px, calc(100vw - 36px)); }
+  .toast {
+    border-radius: 12px; padding: 13px 14px; border:1px solid var(--border);
+    background: var(--panel); box-shadow: var(--shadow); display:flex; gap: 11px; align-items:flex-start;
+    animation: slidein .25s ease; border-left-width: 4px;
+  }
+  .toast.success { border-left-color: var(--good); }
+  .toast.error   { border-left-color: var(--bad); }
+  .toast.warn    { border-left-color: var(--warn); }
+  .toast.info    { border-left-color: var(--accent); }
+  .toast .icon { font-size: 16px; line-height: 1.2; }
+  .toast .body { flex:1; }
+  .toast .title { font-weight: 650; font-size: 13.5px; }
+  .toast .desc { color: var(--muted); font-size: 12.5px; margin-top: 3px; white-space: pre-wrap; }
+  .toast .x { cursor: pointer; color: var(--muted); font-size: 16px; line-height: 1; }
+  @keyframes slidein { from { transform: translateX(20px); opacity: 0; } to { transform: none; opacity: 1; } }
+  .toast.hide { animation: slideout .2s ease forwards; }
+  @keyframes slideout { to { transform: translateX(20px); opacity: 0; } }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>⚡ Transaction &amp; Ranking Service</h1>
+    <div class="sub">FastAPI · Prisma · PostgreSQL</div>
+  </div>
+  <div class="conn"><span id="conn-dot" class="dot"></span><span id="conn-text">connecting…</span></div>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Create transaction</h2>
+    <label>Username</label>
+    <input id="t-user" placeholder="alice" value="alice" autocomplete="off" />
+    <div class="field-err" id="e-user"></div>
+
+    <div class="row">
+      <div>
+        <label>Amount</label>
+        <input id="t-amount" type="number" step="0.01" min="0.01" value="50" />
+      </div>
+      <div>
+        <label>Type</label>
+        <select id="t-type">
+          <option value="credit">credit</option>
+          <option value="debit">debit</option>
+        </select>
+      </div>
+      <div>
+        <label>Status</label>
+        <select id="t-status">
+          <option value="success">success</option>
+          <option value="failed">failed</option>
+        </select>
+      </div>
+    </div>
+    <div class="field-err" id="e-amount"></div>
+
+    <label>Idempotency key <span class="muted">(auto-generated; reuse to test dedup)</span></label>
+    <input id="t-key" autocomplete="off" />
+    <div class="field-err" id="e-key"></div>
+
+    <button id="t-submit"><span class="spinner"></span><span class="btxt">Submit transaction</span></button>
+    <button id="t-new-key" class="secondary" style="margin-top:8px;">New idempotency key</button>
+
+    <div class="inline-msg" id="t-msg"></div>
+    <details class="raw"><summary>Raw response</summary><pre id="t-out">—</pre></details>
+  </section>
+
+  <section class="card">
+    <h2>User summary</h2>
+    <div class="row">
+      <input id="s-user" placeholder="username or id" value="alice" autocomplete="off" />
+      <button id="s-load" style="margin-top:0; max-width:120px;"><span class="spinner"></span><span class="btxt">Load</span></button>
+    </div>
+    <div id="s-grid" class="grid-3" style="margin-top:16px;">
+      <div class="stat"><div class="k">Total amount</div><div class="v" id="s-amount">—</div></div>
+      <div class="stat"><div class="k">Transactions</div><div class="v" id="s-count">—</div></div>
+      <div class="stat"><div class="k">Score</div><div class="v" id="s-score">—</div></div>
+      <div class="stat"><div class="k">Success</div><div class="v" id="s-ok">—</div></div>
+      <div class="stat"><div class="k">Failed</div><div class="v" id="s-fail">—</div></div>
+      <div class="stat"><div class="k">Success rate</div><div class="v" id="s-rate">—</div></div>
+    </div>
+    <div class="inline-msg" id="s-msg"></div>
+    <details class="raw"><summary>Raw response</summary><pre id="s-out">—</pre></details>
+  </section>
+
+  <section class="card full">
+    <h2>Live ranking (top 10)
+      <span class="muted" id="r-updated" style="text-transform:none; letter-spacing:0; font-weight:400;"></span>
+    </h2>
+    <table>
+      <thead>
+        <tr><th>#</th><th>User</th><th>Score</th><th>Total amount</th><th>Txns</th><th>Success rate</th></tr>
+      </thead>
+      <tbody id="r-body">
+        <tr><td colspan="6" class="muted">Loading…</td></tr>
+      </tbody>
+    </table>
+    <p class="muted" style="margin-top:10px;">Auto-refreshes every 3 seconds.</p>
+  </section>
+</main>
+
+<div id="toasts"></div>
+
+<script>
+const API = "/api/v1";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, c => (
+  {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const uuid = () =>
+  (crypto.randomUUID ? crypto.randomUUID() : "k-" + Math.random().toString(36).slice(2) + Date.now());
+
+/* ---------- Toasts ---------- */
+function toast(type, title, desc = "", timeout = 5000) {
+  const icons = { success: "✅", error: "⛔", warn: "⚠️", info: "ℹ️" };
+  const el = document.createElement("div");
+  el.className = "toast " + type;
+  el.innerHTML =
+    `<div class="icon">${icons[type] || "ℹ️"}</div>
+     <div class="body"><div class="title">${esc(title)}</div>` +
+    (desc ? `<div class="desc">${esc(desc)}</div>` : "") + `</div>
+     <div class="x">×</div>`;
+  const remove = () => { el.classList.add("hide"); setTimeout(() => el.remove(), 200); };
+  el.querySelector(".x").onclick = remove;
+  $("toasts").appendChild(el);
+  if (timeout) setTimeout(remove, timeout);
+}
+
+/* ---------- Generic fetch with unified error parsing ---------- */
+async function api(path, options) {
+  let res;
+  try {
+    res = await fetch(API + path, options);
+  } catch (networkErr) {
+    // Server down / CORS / DNS — fetch itself rejected.
+    return { ok: false, status: 0, data: null,
+      error: { code: "network_error", message: "Cannot reach the server. Is the backend running?" } };
+  }
+  let data = null;
+  try { data = await res.json(); } catch { /* empty / non-JSON body */ }
+
+  if (res.ok) return { ok: true, status: res.status, data };
+
+  // Unwrap our standardized { error: {...} } envelope, with fallbacks.
+  const err = (data && data.error) ? data.error
+    : { code: "http_error", message: (data && data.detail) || res.statusText || ("HTTP " + res.status) };
+  return { ok: false, status: res.status, data, error: err };
+}
+
+function describeError(err) {
+  if (!err) return "Something went wrong.";
+  let msg = err.message || "Request failed.";
+  if (err.details && err.details.length) {
+    msg += "\n" + err.details.map(d => `• ${d.field}: ${d.message}`).join("\n");
+  }
+  return msg;
+}
+
+/* ---------- Connection indicator ---------- */
+async function checkHealth() {
+  const r = await api("/health");
+  const dot = $("conn-dot"), txt = $("conn-text");
+  if (r.ok) { dot.className = "dot ok"; txt.textContent = "connected"; }
+  else { dot.className = "dot down"; txt.textContent = r.status === 0 ? "offline" : "degraded"; }
+}
+
+/* ---------- Inline form validation ---------- */
+function setFieldError(inputId, errId, message) {
+  const input = $(inputId), errEl = $(errId);
+  if (message) { input.classList.add("invalid"); errEl.textContent = message; }
+  else { input.classList.remove("invalid"); errEl.textContent = ""; }
+}
+function clearTxnErrors() {
+  setFieldError("t-user", "e-user", "");
+  setFieldError("t-amount", "e-amount", "");
+  setFieldError("t-key", "e-key", "");
+}
+function validateTxn(body) {
+  let ok = true;
+  if (body.username.length < 2 || body.username.length > 64) {
+    setFieldError("t-user", "e-user", "2–64 characters."); ok = false;
+  } else if (!/^[A-Za-z0-9_-]+$/.test(body.username)) {
+    setFieldError("t-user", "e-user", "Letters, numbers, _ and - only."); ok = false;
+  }
+  if (!Number.isFinite(body.amount) || body.amount < 0.01 || body.amount > 1000000) {
+    setFieldError("t-amount", "e-amount", "Must be between 0.01 and 1,000,000."); ok = false;
+  }
+  if (body.idempotencyKey.length < 8) {
+    setFieldError("t-key", "e-key", "At least 8 characters."); ok = false;
+  }
+  return ok;
+}
+
+function showInline(id, kind, text) {
+  const el = $(id);
+  el.className = "inline-msg show " + kind;
+  el.textContent = text;
+}
+function hideInline(id) { $(id).className = "inline-msg"; }
+
+function busy(btn, on) {
+  btn.classList.toggle("loading", on);
+  btn.disabled = on;
+}
+
+/* ---------- Create transaction ---------- */
+$("t-key").value = uuid();
+$("t-new-key").onclick = () => { $("t-key").value = uuid(); setFieldError("t-key", "e-key", ""); };
+
+async function postTxn() {
+  const btn = $("t-submit");
+  clearTxnErrors(); hideInline("t-msg");
+  const body = {
+    idempotencyKey: $("t-key").value.trim(),
+    username: $("t-user").value.trim(),
+    amount: parseFloat($("t-amount").value),
+    type: $("t-type").value,
+    status: $("t-status").value,
+  };
+  if (!validateTxn(body)) {
+    toast("warn", "Check the form", "Some fields need fixing before submitting.");
+    return;
+  }
+
+  busy(btn, true);
+  const r = await api("/transaction", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  busy(btn, false);
+  $("t-out").textContent = JSON.stringify(r.data, null, 2);
+
+  if (!r.ok) {
+    showInline("t-msg", "err", describeError(r.error));
+    // Map field-level details back onto inputs where possible.
+    (r.error.details || []).forEach(d => {
+      if (d.field.includes("username")) setFieldError("t-user", "e-user", d.message);
+      if (d.field.includes("amount")) setFieldError("t-amount", "e-amount", d.message);
+      if (d.field.includes("idempotencyKey")) setFieldError("t-key", "e-key", d.message);
+    });
+    if (r.error.code === "rate_limited") toast("warn", "Rate limited", r.error.message);
+    else toast("error", "Transaction failed", describeError(r.error));
+    return;
+  }
+
+  if (r.data.duplicate) {
+    showInline("t-msg", "info", "Duplicate idempotency key — returned the stored transaction (no new write).");
+    toast("info", "Duplicate detected", "Idempotency worked: no duplicate transaction was created.");
+  } else {
+    toast("success", "Transaction created", `${r.data.username} · $${Number(r.data.amount).toFixed(2)} · ${r.data.status}`);
+    $("t-key").value = uuid(); // fresh key for the next, distinct transaction
+  }
+  // Keep the panels in sync with whatever username was just used.
+  $("s-user").value = body.username;
+  loadSummary(true);
+  loadRanking();
+}
+$("t-submit").onclick = postTxn;
+
+/* ---------- Summary ---------- */
+function clearStats() {
+  ["s-amount","s-count","s-score","s-ok","s-fail","s-rate"].forEach(id => $(id).textContent = "—");
+}
+async function loadSummary(silent) {
+  const u = $("s-user").value.trim();
+  hideInline("s-msg");
+  if (!u) { showInline("s-msg", "info", "Enter a username or id to load a summary."); return; }
+  const btn = $("s-load");
+  busy(btn, true);
+  const r = await api("/summary/" + encodeURIComponent(u));
+  busy(btn, false);
+  $("s-out").textContent = JSON.stringify(r.data, null, 2);
+
+  if (!r.ok) {
+    clearStats();
+    if (r.status === 404) showInline("s-msg", "info", `No user "${u}" yet — create a transaction for them first.`);
+    else showInline("s-msg", "err", describeError(r.error));
+    if (!silent && r.status !== 404) toast("error", "Couldn't load summary", describeError(r.error));
+    return;
+  }
+  const j = r.data;
+  $("s-amount").textContent = "$" + Number(j.totalAmount).toFixed(2);
+  $("s-count").textContent = j.totalCount;
+  $("s-score").textContent = j.score;
+  $("s-ok").textContent = j.successCount;
+  $("s-fail").textContent = j.failedCount;
+  $("s-rate").textContent = (j.successRate * 100).toFixed(1) + "%";
+}
+$("s-load").onclick = () => loadSummary(false);
+$("s-user").addEventListener("keydown", e => { if (e.key === "Enter") loadSummary(false); });
+
+/* ---------- Ranking ---------- */
+let rankingErrorShown = false;
+async function loadRanking() {
+  const r = await api("/ranking?limit=10");
+  const body = $("r-body");
+  if (!r.ok) {
+    body.innerHTML = `<tr><td colspan="6" class="muted">⚠️ ${esc(describeError(r.error))}</td></tr>`;
+    if (!rankingErrorShown) { toast("error", "Ranking unavailable", describeError(r.error)); rankingErrorShown = true; }
+    return;
+  }
+  rankingErrorShown = false;
+  $("r-updated").textContent = "· updated " + new Date().toLocaleTimeString();
+  const me = $("s-user").value.trim().toLowerCase();
+  const rows = r.data;
+  if (!rows.length) {
+    body.innerHTML = '<tr><td colspan="6" class="muted">No transactions yet — create one to populate the ranking!</td></tr>';
+    return;
+  }
+  body.innerHTML = rows.map(e => `
+    <tr class="${e.username.toLowerCase() === me ? "me" : ""}">
+      <td><span class="rankpill">${e.rank}</span></td>
+      <td>${esc(e.username)}</td>
+      <td><b>${e.score}</b></td>
+      <td>$${Number(e.totalAmount).toFixed(2)}</td>
+      <td>${e.totalCount}</td>
+      <td>${(e.successRate * 100).toFixed(1)}%</td>
+    </tr>`).join("");
+}
+
+/* ---------- Boot ---------- */
+checkHealth();
+loadRanking();
+loadSummary(true);
+setInterval(loadRanking, 3000);
+setInterval(checkHealth, 5000);
+</script>
+</body>
+</html>
