@@ -12,18 +12,26 @@ Built with **FastAPI**, **Prisma (Python)** and **PostgreSQL**.
 
 ## Table of contents
 
-1. [Quick start](#1-quick-start)
-2. [Architecture &amp; project structure](#2-architecture--project-structure)
-3. [API reference](#3-api-reference)
-4. [Database schema &amp; data flow](#4-database-schema--data-flow)
-5. [How ranking is calculated](#5-how-ranking-is-calculated)
-6. [How duplicate requests are prevented](#6-how-duplicate-requests-are-prevented)
-7. [Concurrency &amp; data consistency](#7-concurrency--data-consistency)
-8. [Validation &amp; error handling](#8-validation--error-handling)
-9. [Abuse / manipulation prevention](#9-abuse--manipulation-prevention)
-10. [Database optimisations](#10-database-optimisations)
-11. [Assumptions &amp; limitations](#11-assumptions--limitations)
-12. [Requirements checklist](#12-requirements-checklist)
+- [Transaction \& Ranking Service](#transaction--ranking-service)
+  - [Table of contents](#table-of-contents)
+  - [1. Quick start](#1-quick-start)
+    - [Prerequisites](#prerequisites)
+    - [Setup](#setup)
+    - [Open the app](#open-the-app)
+  - [2. Architecture \& project structure](#2-architecture--project-structure)
+  - [3. API reference](#3-api-reference)
+    - [`POST /api/v1/transaction`](#post-apiv1transaction)
+    - [`GET /api/v1/summary/:userId`](#get-apiv1summaryuserid)
+    - [`GET /api/v1/ranking?limit=10`](#get-apiv1rankinglimit10)
+  - [4. Database schema \& data flow](#4-database-schema--data-flow)
+  - [5. How ranking is calculated](#5-how-ranking-is-calculated)
+  - [6. How duplicate requests are prevented](#6-how-duplicate-requests-are-prevented)
+  - [7. Concurrency \& data consistency](#7-concurrency--data-consistency)
+  - [8. Validation \& error handling](#8-validation--error-handling)
+  - [9. Abuse / manipulation prevention](#9-abuse--manipulation-prevention)
+  - [10. Database optimisations](#10-database-optimisations)
+  - [11. Assumptions \& limitations](#11-assumptions--limitations)
+  - [12. Requirements checklist](#12-requirements-checklist)
 
 ---
 
@@ -366,5 +374,3 @@ Mapping to the assignment &amp; evaluation criteria:
 | Graceful edge-case / invalid-input handling | ✅ | unified error envelope (`errors.py`) + frontend UX |
 | Documented assumptions | ✅ | [§11](#11-assumptions--limitations) |
 | README (run / APIs / ranking / duplicates) | ✅ | this file |
-| **Public live deployment** | ⏳ **pending** | needs hosting (see below) |
-| **3–5 min screen-recorded video** | ⏳ **pending** | to be recorded |
